@@ -128,7 +128,7 @@ async def crawl() -> dict:
             for route in await asyncio.gather(*(load_route(record) for record in records))
             if route["number"] and (route["outbound"] or route["inbound"])
         ]
-        if len(routes) < len(records) * 9 // 10:
+        if len(records) - len(routes) > 10:
             raise SystemExit(
                 f"only {len(routes)} of {len(records)} routes arrived; keeping the last file"
             )
@@ -150,7 +150,7 @@ async def crawl() -> dict:
 
         loaded = await asyncio.gather(*(load_stop(stop_id) for stop_id in stop_ids))
         stops = {stop_id: place for stop_id, place in loaded if place}
-        if len(stops) < len(stop_ids) * 9 // 10:
+        if len(stop_ids) - len(stops) > 50:
             raise SystemExit(
                 f"only {len(stops)} of {len(stop_ids)} stops arrived; keeping the last file"
             )

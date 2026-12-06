@@ -10,6 +10,10 @@ on:
 permissions:
   contents: write
 
+concurrency:
+  group: citybus-snapshot
+  cancel-in-progress: false
+
 jobs:
   crawl:
     runs-on: ubuntu-latest

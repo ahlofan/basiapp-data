@@ -103,10 +103,14 @@ async def crawl() -> dict:
 
         async def load_route(record: dict) -> dict:
             number = str(record.get("route") or "")
-            outbound, inbound = await asyncio.gather(
-                route_stops(client, sem, number, "outbound"),
-                route_stops(client, sem, number, "inbound"),
-            )
+            try:
+                outbound, inbound = await asyncio.gather(
+                    route_stops(client, sem, number, "outbound"),
+                    route_stops(client, sem, number, "inbound"),
+                )
+            except Exception as error:
+                print(f"route {number} failed: {error}", file=sys.stderr)
+                outbound, inbound = [], []
             return {
                 "number": number,
                 "orig_en": record.get("orig_en") or "",
@@ -119,7 +123,15 @@ async def crawl() -> dict:
                 "inbound": inbound,
             }
 
-        routes = [route for route in await asyncio.gather(*(load_route(record) for record in records)) if route["number"]]
+        routes = [
+            route
+            for route in await asyncio.gather(*(load_route(record) for record in records))
+            if route["number"] and (route["outbound"] or route["inbound"])
+        ]
+        if len(routes) * 2 < len(records):
+            raise SystemExit(
+                f"only {len(routes)} of {len(records)} routes arrived; keeping the last file"
+            )
         stop_ids = sorted(
             {
                 stop["stop"]
@@ -153,10 +165,10 @@ async def crawl() -> dict:
 
 def write_snapshot(payload: dict) -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
-    body = json.dumps(payload, ensure_ascii=False, separators=(",", ":"))
+    body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + "\n"
     digest = hashlib.md5(body.encode("utf-8")).hexdigest()
     previous = MD5_PATH.read_text(encoding="utf-8").strip() if MD5_PATH.exists() else ""
-    JSON_PATH.write_text(body + "\n", encoding="utf-8")
+    JSON_PATH.write_text(body, encoding="utf-8")
     MD5_PATH.write_text(digest + "\n", encoding="utf-8")
     if digest == previous:
         print("snapshot unchanged")

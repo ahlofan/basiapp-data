@@ -128,7 +128,7 @@ async def crawl() -> dict:
             for route in await asyncio.gather(*(load_route(record) for record in records))
             if route["number"] and (route["outbound"] or route["inbound"])
         ]
-        if len(routes) * 2 < len(records):
+        if len(routes) < len(records) * 9 // 10:
             raise SystemExit(
                 f"only {len(routes)} of {len(records)} routes arrived; keeping the last file"
             )
@@ -150,7 +150,7 @@ async def crawl() -> dict:
 
         loaded = await asyncio.gather(*(load_stop(stop_id) for stop_id in stop_ids))
         stops = {stop_id: place for stop_id, place in loaded if place}
-        if len(stops) * 2 < len(stop_ids):
+        if len(stops) < len(stop_ids) * 9 // 10:
             raise SystemExit(
                 f"only {len(stops)} of {len(stop_ids)} stops arrived; keeping the last file"
             )
@@ -167,13 +167,21 @@ def write_snapshot(payload: dict) -> None:
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     body = json.dumps(payload, ensure_ascii=False, separators=(",", ":")) + "\n"
     digest = hashlib.md5(body.encode("utf-8")).hexdigest()
-    previous = MD5_PATH.read_text(encoding="utf-8").strip() if MD5_PATH.exists() else ""
+    previous_digest = MD5_PATH.read_text(encoding="utf-8").strip() if MD5_PATH.exists() else ""
+    if JSON_PATH.exists() and previous_digest:
+        try:
+            previous = json.loads(JSON_PATH.read_text(encoding="utf-8"))
+            file_bytes = JSON_PATH.read_bytes()
+            checksum_matches = hashlib.md5(file_bytes).hexdigest() == previous_digest
+            same_data = previous.get("routes") == payload["routes"] and previous.get("stops") == payload["stops"]
+            if same_data and checksum_matches:
+                print("snapshot unchanged")
+                return
+        except (OSError, UnicodeError, json.JSONDecodeError, TypeError):
+            pass
     JSON_PATH.write_text(body, encoding="utf-8")
     MD5_PATH.write_text(digest + "\n", encoding="utf-8")
-    if digest == previous:
-        print("snapshot unchanged")
-    else:
-        print(f"wrote {JSON_PATH} ({digest})")
+    print(f"wrote {JSON_PATH} ({digest})")
 
 
 def main() -> None:
